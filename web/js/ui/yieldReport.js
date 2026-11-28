@@ -65,7 +65,8 @@ export function statDefs(nation) {
   return [
     {
       key: "population", label: t("Population"), name: t("Population"), color: "#e8dcc0", iconId: "pop", emoji: "\ud83d\udc65", unit: "people",
-      description: t("Residents of the kingdom."), source: t(nation?.vintage || ""), value: n.population ?? null,
+      description: nation?.population_date ? t("Residents of the kingdom on {date}.", { date: nation.population_date }) : t("Residents of the kingdom."),
+      source: t(nation?.vintage || ""), value: n.population ?? null,
     },
     ...yields,
   ];
@@ -105,7 +106,9 @@ function rank(list, valueOf, { asc = false, min = 0, fmt = count3, exact = int, 
 // includes people outside them, say so rather than imply every unit is ranked.
 function stateScope(n, st) {
   const sum = st.reduce((a, r) => a + (fin(r.o.population) ? r.o.population : 0), 0);
-  const gap = fin(n.population) && n.population > 0 ? (n.population - sum) / n.population : 0;
+  // The regions carry census figures: compare them with the census total of the kingdom, not with a later estimate.
+  const total = fin(n.census?.population) ? n.census.population : n.population;
+  const gap = fin(total) && total > 0 ? (total - sum) / total : 0;
   const label = t("Regions");
   if (!st.length || gap < 0.001) return { label, note: "" };
   // Residents counted nationally but outside the voivodeships drawn on the map.
@@ -114,7 +117,7 @@ function stateScope(n, st) {
     note: t.plural(st.length, {
       one: "Ranks the {n} region; {outside} residents are in the national total but not ranked.",
       other: "Ranks the {n} regions; {outside} residents are in the national total but not ranked.",
-    }, { outside: compact(n.population - sum) }),
+    }, { outside: compact(total - sum) }),
   };
 }
 
@@ -164,12 +167,16 @@ function reportPopulation(rep, n, st, metros) {
   const emp = ratio(n.employed, n.population);
   if (emp != null) rep.context.push(t("{workers} workers, {share} of residents", { workers: compact(n.employed), share: pct(emp) }));
 
+  // Regions and cities have census figures only: their changes compare with the kingdom between the same censuses.
+  const cn = fin(n.census?.growth) ? n.census : n;
+  const cyrs = Array.isArray(cn.growth_years) && cn.growth_years.length === 2 ? cn.growth_years : null;
+  const cfrom = cyrs ? String(cyrs[0]) : "";
   const g = (o) => o.growth;
   const row = (x, prefix = "") => ({
     label: `${prefix}${x.r.name}`, sub: x.r.kind === "city" ? x.r.sub : "", value: x.v, text: signedPct(x.v), tone: x.v >= 0 ? "good" : "bad",
   });
   const groups = [];
-  if (fin(n.growth)) groups.push({ rows: [{ label: t("Kingdom"), value: n.growth, text: signedPct(n.growth), tone: n.growth >= 0 ? "good" : "bad", strong: true }] });
+  if (fin(cn.growth)) groups.push({ rows: [{ label: t("Kingdom"), value: cn.growth, text: signedPct(cn.growth), tone: cn.growth >= 0 ? "good" : "bad", strong: true }] });
   // titles: [fastest, shrinking, slowest]
   const extremes = (list, titles) => {
     if (list.length < 2) return;
@@ -182,16 +189,18 @@ function reportPopulation(rep, n, st, metros) {
   extremes(sorted(st, g), [t("Fastest-growing regions"), t("Shrinking regions"), t("Slowest-growing regions")]);
   extremes(sorted(metros, g, METRO_MIN), [t("Fastest-growing cities ({min}+)", min), t("Shrinking cities ({min}+)", min), t("Slowest-growing cities ({min}+)", min)]);
   if (groups.length) {
-    const title = yrs ? t("Population change {from}\u2013{to}", { from, to: String(yrs[1]) }) : t("Population change");
+    const title = cyrs ? t("Population change {from}\u2013{to}", { from: cfrom, to: String(cyrs[1]) }) : t("Population change");
     rep.breakdown = { title, note: rep.scope.note, groups };
   }
 
+  // The rankings hold census figures while the total above is a later estimate: they carry the census year.
+  if (cn !== n && cyrs) rep.boards.title = t("Leaderboards, census {year}", { year: String(cyrs[1]) });
   rep.boards.modes = [
     { id: "abs", label: t("Largest"), states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
     {
       id: "rel", label: t("Fastest growing"),
-      hint: yrs
-        ? t("Population change since {year}; cities of {min}+ people.", { year: from, ...min })
+      hint: cyrs
+        ? t("Population change since {year}; cities of {min}+ people.", { year: cfrom, ...min })
         : t("Population change; cities of {min}+ people.", min),
       states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN }),
     },
@@ -303,7 +312,7 @@ export function initYieldReports(opts) {
       ${rep.breakdown ? `<section class="yr-sec"><h3>${esc(rep.breakdown.title)}</h3>
         ${rep.breakdown.note ? `<p class="yr-note">${esc(rep.breakdown.note)}</p>` : ""}
         <div class="yr-bars">${barsHtml(rep.breakdown, expanded)}</div></section>` : ""}
-      ${modes.length ? `<section class="yr-sec"><h3>${esc(t("Leaderboards"))}</h3>
+      ${modes.length ? `<section class="yr-sec"><h3>${esc(rep.boards.title || t("Leaderboards"))}</h3>
         <div class="yr-controls">
           <div class="yr-tabs" role="tablist" aria-label="${esc(t("Areas"))}">
             <button role="tab" id="yr-tab-states" data-tab="states" aria-controls="yr-board" aria-selected="${tab === "states"}" tabindex="${tab === "states" ? 0 : -1}" ${hasStates ? "" : "disabled"}>${esc(t("Regions"))}</button>

@@ -213,7 +213,8 @@ def build() -> None:
 
     add("region_density", "people", "Region density 2022", per_hex(state_value("density"), 1), unit="people / km2",
         fmt="float", ramp="plum", scale="log", source="sa_stats_census", icon="l-density", emoji="\U0001F465",
-        desc="Census population of the region on 2022-05-10 divided by its area (GASTAT).",
+        desc="Census population of the region on 2022-05-10 (GASTAT) divided by the area of the governorate "
+        "outlines GASTAT lists under the region.",
         note="Per region.", short="Region density")
     add("region_growth", "people", "Region change 2010-2022", per_hex(state_value("growth"), 3), unit="population change",
         fmt="pct", ramp="teal", source="sa_census_places", icon="l-growth", emoji="\U0001F4C8",

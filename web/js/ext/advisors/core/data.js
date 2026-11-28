@@ -59,7 +59,8 @@ export function buildData(app) {
   const srcTitle = new Map(sources.map((s) => [s.id, s]));
   const nat = nation.nation || {};
   const vintage = nation.vintage || "";
-  const growthYears = (nat.growth_years || [2010, 2022]).join("-");
+  // Regions, governorates and cities change between censuses; the kingdom's own change may run to a later estimate.
+  const growthYears = (nat.census?.growth_years || nat.growth_years || [2010, 2022]).join("-");
   const stateName = new Map(stateList.map((s) => [s.abbr, s.name]));
 
   const boxOf = (cells, k = 6) => {
@@ -99,7 +100,7 @@ export function buildData(app) {
     fields: [
       F("name", t("Region"), "text", { group: t("Name") }), ...popFields("sa_stats_census"),
       F("density", t("Density"), "float", { unit: t("people / km\u00b2"), source: "sa_stats_census", group: t("People"), lens: "region_density", description: t("Residents per km\u00b2.") }),
-      F("area_km2", t("Area"), "km2", { unit: "km\u00b2", source: "sa_admin_regions", group: t("Land"), description: t("Area of the region.") }),
+      F("area_km2", t("Area"), "km2", { unit: "km\u00b2", source: "sa_admin_governorates", group: t("Land"), description: t("Area of the region.") }),
       F("median_age", t("Median age"), "years", { unit: t("years"), source: "sa_stats_census", group: t("People"), lens: "median_age", description: t("Median age of residents.") }),
       F("male_share", t("Share of men"), "pct", { unit: t("share of residents"), source: "sa_stats_census", group: t("People"), lens: "male_share", description: t("Men as a share of residents.") }),
       ...LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: t("share of land"), source: "sa_geo_worldcover", group: t("Land"), description: LAND_DESC[k] })),

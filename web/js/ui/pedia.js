@@ -49,13 +49,17 @@ export function initPedia(data) {
       <p>${th(t("This map uses code from {link} under the MIT licence."), { link: ext("https://karpathy.ai/usaciv/", "usaciv") })}</p>`,
     Regions: () => `
       ${h2("terrain", "\ud83d\uddfa\ufe0f", t("Regions and cities"))}
-      <p>${esc(t("Click any land hex without a city to open its region. The 13 regions carry the population counted at the census of 2022-05-10, which includes Saudi and non-Saudi residents ({vintage}).", { vintage: t(data.nation.vintage) }))}</p>
+      <p>${esc(t("The population of the kingdom in the top bar is the newest official figure: the GASTAT estimate for {date}, {population} residents, Saudi and non-Saudi. Its change since 2022 compares it with the census. The share of men and the median age of the kingdom come from the same estimate.", { date: data.nation.population_date || "", population: int(data.nation.nation?.population) }))}</p>
+      <p>${esc(t("GASTAT publishes the estimate for the kingdom only. The 13 regions, the governorates and the cities therefore carry the population counted at the census of 2022-05-10. The regions add up to the census total of {census}, not to the estimate, and a share of the kingdom is a share of the census total.", { census: int(data.nation.nation?.census?.population ?? data.nation.nation?.population) }))}</p>
       <p>${esc(t("Change since 2010 compares the 2022 census with the census of 2010-04-28."))}</p>
+      <p>${esc(t("A region holds the governorates GASTAT lists under it, and its area is the area of their outlines. The OCHA region outlines put Tabuk, Haql, Sharurah, Al Asyah, Al Birk and Farat Ghamid Az Zinad in a neighbouring region; the map follows GASTAT."))}</p>
       <p>${th(t("{ranks} (\"#3 of 13\") compare the 13 regions; 1 is the largest."), { ranks: `<b>${esc(t("Ranks"))}</b>` })}</p>
       <h4>${esc(t("Governorates"))}</h4>
-      <p>${esc(t("Below the regions the map draws 147 governorates. Census figures are placed on the governorate outline that holds the seat of each census governorate; where an outline has no figure it stays uncoloured."))}</p>
+      <p>${esc(t("Below the regions the map draws 147 governorate outlines. Each census governorate goes to the outline of the same name. A newer governorate without its own outline (Al-Muwayh in Taif, Al-Amwah in Tathlith) is added to the outline that holds its seat."))}</p>
+      <p>${esc(t("The outline file has no outline for Dammam governorate. Its few hexes belong to the neighbouring governorates, and its residents count only in the total of the Eastern Province, so the governorates on the map add up to less than the census total."))}</p>
       <h4>${esc(t("Cities"))}</h4>
-      <p>${esc(t("Every city of the 2022 census list has a banner, with its population. Its change since 2010 compares the two city counts, so a city whose limits changed shows the change of its limits."))}</p>
+      <p>${esc(t("Every city of the 2022 census list has a banner, with its population. A city is the locality GASTAT counts under that name: the banners of Riyadh and Jeddah show the cities, and their governorates, which also hold the towns around them, have more residents. Its change since 2010 compares the two city counts, so a city whose limits changed shows the change of its limits."))}</p>
+      <p>${esc(t("GASTAT publishes no city or governorate figures after the census. The city and governorate counts come from the citypopulation.de compilation of the GASTAT census tables."))}</p>
       ${data.states ? "" : `<p class="muted">${esc(t("This data build has no region statistics."))}</p>`}`,
     Terrain: () => {
       const tb = data.w?.tables || resolveTables(data.world.tables);

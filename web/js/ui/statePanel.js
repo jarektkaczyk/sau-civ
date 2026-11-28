@@ -38,6 +38,7 @@ export function openStatePanel(idx, ctx) {
 
   const rows = st.population != null ? [
     st.ranks?.population ? [t("Rank among the regions"), t("#{rank} of {total}", { rank: st.ranks.population, total: count })] : null,
+    nation.years?.census ? [t("Counted at the census"), String(nation.years.census)] : null,
     st.share_of_nation != null ? [t("Share of the kingdom"), pct(st.share_of_nation, 1)] : null,
     st.density != null ? [t("People per km2"), num(st.density, 1)] : null,
     st.area_km2 != null ? [t("Area"), t("{n} km2", { n: int(st.area_km2) })] : null,

@@ -12,8 +12,11 @@ export function growthSpan(o, n = null) {
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
   const p = (g) => `${g >= 0 ? "+" : "\u2212"}${num(Math.abs(g * 100), 1)}%`;
   const period = yrs ? `${yrs[0]}\u2013${yrs[1]}` : t("the last few years");
-  const tip = Number.isFinite(n?.growth)
-    ? t("Population change {period}: {change} (kingdom {national})", { period, change: p(o.growth), national: p(n.growth) })
+  // The kingdom's change over the same years: its census change when the shown total is a later estimate.
+  const same = (x) => Number.isFinite(x?.growth) && yrs && String(x.growth_years) === String(yrs);
+  const nat = same(n) ? n : same(n?.census) ? n.census : null;
+  const tip = nat
+    ? t("Population change {period}: {change} (kingdom {national})", { period, change: p(o.growth), national: p(nat.growth) })
     : t("Population change {period}: {change}", { period, change: p(o.growth) });
   const cls = o.growth >= 0 ? "good" : "bad";
   return ` \u00b7 <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "\u25b2" : "\u25bc"} ${num(Math.abs(o.growth * 100), 1)}%${

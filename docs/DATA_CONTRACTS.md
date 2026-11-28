@@ -35,7 +35,9 @@ The 13 regions in `world.json` `states` order: `fips`, `abbr`, `name`, `name_ar`
 
 ## nation.json
 
-`vintage`, `year` (2022), `population_date`, `years`, `nation` (`population`, `growth`, `growth_years`, `pop_series`, `median_age`, `male`, `female`), `yields: []`, `industries: {}`.
+`vintage`, `year` (2025), `population_date` (2025-07-01), `years`, `nation` (`population`, `growth`, `growth_years`, `pop_series`, `median_age`, `male`, `female`, `census`), `yields: []`, `industries: {}`.
+
+`nation.population`, `male`, `female` and `median_age` are the newest GASTAT estimate (mid-year, the kingdom only); `growth` runs from the census of 2022 to that estimate. `nation.census` holds the census of 2022-05-10 (`population`, `date`, `growth`, `growth_years` [2010, 2022], `median_age`, `male`, `female`): the regions add up to `census.population`, and every comparison with a region or city uses it.
 
 ## counties.json
 

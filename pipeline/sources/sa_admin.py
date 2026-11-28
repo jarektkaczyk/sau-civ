@@ -90,7 +90,7 @@ class SaAdminGovernorates(Source):
         "boundary; source data (c) OpenStreetMap contributors under ODbL 1.0). Share-alike applies to the outlines.",
         description="Outlines of 147 governorates (boundary year 2021, simplified geometry). They give the drawn "
         "units below the regions. Their borders follow OpenStreetMap, with no claim lines added.",
-        used_for=["Governorates (names, outlines)"],
+        used_for=["Governorates (names, outlines)", "Region areas (the sum of the governorate outlines of a region)"],
     )
 
     def _urls(self):

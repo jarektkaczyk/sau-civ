@@ -10,6 +10,7 @@ import hashlib
 import html
 import json
 import re
+import unicodedata
 
 from ..core.source import Source, SourceInfo
 
@@ -31,12 +32,29 @@ def _num(txt: str):
     return int(t) if t.isdigit() else None
 
 
+def _is_note(txt: str) -> bool:
+    """A bracket that is a note, not a name: '<- Abha' (split from Abha) or 'incl. Al-Khirkhir'."""
+    t = html.unescape(txt).strip()
+    return t.startswith("\u2190") or t.startswith("<-") or t.lower().startswith("incl.")
+
+
 def _english(name_cell: str) -> str:
-    """The name in square brackets if the page gives one ('Al-Bahah'), else the transliterated name."""
-    m = re.search(r"\[(?:<span[^>]*>)?([^<\]]+)", name_cell)
+    """The name in square brackets if the page gives one ('Al-Bahah'), else the transliterated name.
+
+    A bracket that is a note ('<- Abha': the unit was split from Abha) is not a name: the transliterated name is used.
+    """
+    m = re.search(r"\[\s*(?:<span[^>]*>)?([^<\]]+)", name_cell)
     first = re.search(r"<span itemprop=\"name\">([^<]+)</span>", name_cell)
+    if m and _is_note(m.group(1)):
+        m = None
     nm = (m.group(1) if m else (first.group(1) if first else _text(name_cell)))
-    return html.unescape(nm).replace("<- ", "").strip()
+    return html.unescape(nm).strip()
+
+
+def _translit(name_cell: str) -> str:
+    """The transliterated name: the first name on the row ('Bariq' of 'Bariq [<- Al-Majaridah]')."""
+    first = re.search(r"<span itemprop=\"name\">([^<]+)</span>", name_cell)
+    return html.unescape(first.group(1)).strip() if first else _text(name_cell)
 
 
 def parse_cities(page: str) -> tuple[dict, list[dict]]:
@@ -51,9 +69,8 @@ def parse_cities(page: str) -> tuple[dict, list[dict]]:
         elif 'schema.org/City' in row:
             cells = CELL.findall(row)
             m = re.search(r'data-wd="(Q\d+)"', row)
-            if not m:
-                continue
-            wd = m.group(1)
+            # A city without a Wikidata item keeps a page id; it is placed by its Arabic name (OpenStreetMap).
+            wd = m.group(1) if m else "cp-" + re.sub(r"[^a-z]+", "-", ascii_key(_english(cells[0][1]))).strip("-")
             nums = [_num(_text(c)) for a, c in cells if 'class="rpop"' in a]
             adm = next((_text(c) for a, c in cells if 'class="radm"' in a), None)
             native = next((_text(c) for a, c in cells if "rnative" in a), None)
@@ -63,25 +80,46 @@ def parse_cities(page: str) -> tuple[dict, list[dict]]:
 
 
 def parse_admin(page: str) -> list[dict]:
-    """Governorate rows with the abbr of the region they follow."""
+    """Governorate rows with the region they follow.
+
+    `code` is the GASTAT code of the unit (2 digits for a region, 4 for a governorate: region and number). A row
+    without a Wikidata item (Al-Amwah) is kept with qid None.
+    """
     out, region, region_qid = [], None, None
     for row in ROW.findall(page):
-        if "data-wd" not in row:
+        code = re.search(r"sym\('(\d{2,4})'\)", row)
+        if 'class="rname"' not in row or not code:
             continue
         cells = CELL.findall(row)
         status = next((_text(c) for a, c in cells if 'class="rstatus"' in a), "")
-        wd = re.search(r'data-wd="(Q\d+)"', row).group(1)
+        wd = re.search(r'data-wd="(Q\d+)"', row)
+        wiki = re.search(r'data-wiki="([^"]*)"', row)
         area = re.search(r'data-area="([\d.]+)"', row)
         pop = next((_num(_text(c)) for a, c in cells if 'class="rpop"' in a), None)
         native = next((_text(c) for a, c in cells if "rnative" in a), None)
-        rec = {"qid": wd, "name": _english(cells[0][1]), "name_ar": native, "status": status,
-               "area_km2": float(area.group(1)) if area else None, "population": pop}
+        rec = {"qid": wd.group(1) if wd else None, "code": code.group(1), "name": _english(cells[0][1]),
+               "name_translit": _translit(cells[0][1]), "name_wiki": html.unescape(wiki.group(1)) if wiki else None,
+               "name_ar": native, "status": status, "area_km2": float(area.group(1)) if area else None,
+               "population": pop}
         if status == "Region":
-            region, region_qid = rec["name"], wd
+            region, region_qid = rec["name"], rec["qid"]
             continue
         rec["region"], rec["region_qid"] = region, region_qid
+        rec["region_gastat"] = rec["code"][:2]
         out.append(rec)
     return out
+
+
+def ascii_key(s: str) -> str:
+    """Lower-case ASCII letters of a transliterated name ('Al-Hara'iq' -> 'al-haraiq')."""
+    s = unicodedata.normalize("NFKD", html.unescape(s))
+    return "".join(c for c in s if not unicodedata.combining(c) and ord(c) < 128).lower()
+
+
+def _wd_ids(cities, govs, regions) -> list[str]:
+    """Wikidata ids of every unit that has one."""
+    ids = {c["qid"] for c in cities} | {g["qid"] for g in govs} | set(regions)
+    return sorted(i for i in ids if i and i.startswith("Q"))
 
 
 class SaCensusPlaces(Source):
@@ -113,8 +151,7 @@ class SaCensusPlaces(Source):
         _, cities = parse_cities(pages["cities"])
         govs = parse_admin(pages["admin"])
         regs, _ = parse_cities(pages["cities"])
-        ids = sorted({c["qid"] for c in cities} | {g["qid"] for g in govs} | set(regs))
-        return ids
+        return _wd_ids(cities, govs, regs)
 
     def fetch(self, force=False):
         for name, url in PAGES.items():
@@ -129,7 +166,7 @@ class SaCensusPlaces(Source):
         pages = self._pages()
         regions, cities = parse_cities(pages["cities"])
         govs = parse_admin(pages["admin"])
-        ids = sorted({c["qid"] for c in cities} | {g["qid"] for g in govs} | set(regions))
+        ids = _wd_ids(cities, govs, regions)
         wd = {}
         files = ["cities.html", "admin.html"]
         for k in range(0, len(ids), BATCH):

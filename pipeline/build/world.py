@@ -15,7 +15,7 @@ from ..core.region import HEX_RADIUS_KM as REGION_HEX_RADIUS_KM
 from ..core.region import VIEW_BOX
 from ..core.store import load_interim, save_interim, write_web
 
-REQUIRES = ["sa_admin_regions", "sa_admin_governorates", "sa_geo_ne", "sa_geo_etopo", "sa_geo_worldcover",
+REQUIRES = ["sa_admin_regions", "sa_admin_governorates", "sa_census_places", "sa_geo_ne", "sa_geo_etopo", "sa_geo_worldcover",
             "sa_geo_hydrorivers", "sa_osm_land"]
 PRODUCES = ["_world", "world.json"]
 
@@ -528,6 +528,19 @@ def build() -> None:
                            (region_shapes[q].bbox[1] + region_shapes[q].bbox[3]) / 2)))
             votes[r] += 1
         gov_region.append(votes.most_common(1)[0][0])
+    # The region of a governorate is the one GASTAT lists it under. The COD-AB outlines put a few governorates in a
+    # neighbouring region (Tabuk and Haql in Al Jawf, Sharurah in the Eastern Province); the vote stays the fallback
+    # for an outline without a census governorate of its name.
+    from .units import REGION_BY_GASTAT, match_outlines  # noqa: PLC0415
+
+    census_govs = load_interim("sa_census_places")["governorates"]
+    code_idx = {r["code"]: i for i, r in enumerate(regions_in["regions"])}
+    for i, k in match_outlines(census_govs, [g["name"] for g in govs]).items():
+        r = code_idx.get(REGION_BY_GASTAT.get(census_govs[i].get("region_gastat")))
+        if r is not None and r != gov_region[k]:
+            notes.append(f"governorate {govs[k]['name']}: region {regions_in['regions'][r]['code']} (GASTAT), "
+                         f"not {regions_in['regions'][gov_region[k]]['code']} (COD-AB outline)")
+            gov_region[k] = r
     foreign = [c for c in ne["countries"] if c["iso"] != "SAU"]
     foreign_shapes = [shape(c["rings"]) for c in foreign]
     foreign_idx = ShapeIndex(foreign_shapes, cell_km=100)

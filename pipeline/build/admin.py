@@ -1,8 +1,10 @@
 """cities.json, states.json, nation.json and counties.json: the units the map names and the census figures they carry.
 
 Cities are the census cities of 2022 (GASTAT). States are the 13 regions. Counties are the governorates.
-Figures: census 2022 (region population by sex and age: COD-PS; cities and governorates: citypopulation.de compilation
-of GASTAT; census history 1992-2022 of the regions and cities).
+Figures: the kingdom total is the newest GASTAT population estimate (mid-2024), which GASTAT publishes for the kingdom
+only. Regions, governorates and cities carry census 2022 (region population by sex and age: COD-PS; cities and
+governorates: citypopulation.de compilation of GASTAT; census history 1992-2022 of the regions and cities), so the
+regions add up to the census total, not to the estimate.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, write_web
 
-REQUIRES = ["_world", "_units", "_grids", "sa_census_places", "sa_stats_census", "sa_admin_regions"]
+REQUIRES = ["_world", "_units", "_grids", "sa_census_places", "sa_stats_census", "sa_stats_estimates", "sa_admin_regions"]
 PRODUCES = ["cities.json", "states.json", "nation.json", "counties.json"]
 
 # Region capitals by Wikidata id (names differ between sources).
@@ -38,7 +40,12 @@ OFFICIAL_NAMES = {
     "Mecca": "Makkah", "Medina": "Madinah", "Burayda": "Buraydah", "Ta'if": "Taif", "Ha'il": "Hail",
     "Khobar": "Al Khobar", "Jizan": "Jazan", "Hofuf": "Al Hofuf", "Al-Ula": "AlUla", "Al Ula": "AlUla",
     "Sakakah": "Sakaka", "Unaizah": "Unayzah", "Khafji": "Al Khafji", "Safwa City": "Safwa", "Shaqraa": "Shaqra",
+    "Turaifah": "Turaif", "Zahran al Janub": "Dhahran Al Janub", "Riyad al Khabra": "Riyadh Al Khabra", "Bish": "Baish",
+    "Al Leith": "Al Lith", "Baqa": "Baqaa",
 }
+# Census places whose Wikidata item carries another name: the census counts the town of Rahimah, which Wikidata files
+# under Ras Tanura (the port and the governorate), and one locality of Al Hofuf and Al Mubarraz together.
+PLACE_NAMES = {"Q27222": "Rahimah", "Q27136": "Al Hofuf and Al Mubarraz"}
 
 
 def official_name(name: str) -> str:
@@ -51,6 +58,8 @@ def official_name(name: str) -> str:
 
 
 def city_name(c: dict) -> str:
+    if c.get("qid") in PLACE_NAMES:
+        return PLACE_NAMES[c["qid"]]
     lab = c.get("label_en")
     if lab and "governorate" not in lab.lower() and "center" not in lab.lower():
         return official_name(lab)
@@ -171,7 +180,13 @@ def build() -> None:
     city_by_id = {c["id"]: c for c in out_cities}
 
     # --- states ---------------------------------------------------------------------------------------------------
-    area_by_code = {r["code"]: r["area_km2"] for r in reg_in}
+    # Area of a region: the governorate outlines GASTAT lists under it (the hexes it owns on the map). COD-AB region
+    # outlines put Tabuk, Haql and Sharurah governorates in a neighbouring region, so their areas are not used.
+    area_by_code = {r["code"]: 0 for r in reg_in}
+    for k, code in enumerate(world["county_region"]):
+        area_by_code[code] += units["area_km2"][k] or 0
+    for r in reg_in:
+        area_by_code[r["code"]] = area_by_code[r["code"]] or r["area_km2"]
     cen_regions = {REGION_BY_ABBR[v["abbr"]]: v for v in cen["regions"].values()}
     cells_by = Counter(o for o in owner if o >= 0)
     pct, cover = world["pct"], world["cover"]
@@ -207,18 +222,31 @@ def build() -> None:
     write_web("states.json", states)
 
     # --- nation ---------------------------------------------------------------------------------------------------
+    # The kingdom shows the newest GASTAT estimate (mid-year); its census figures stay in "census" for the comparisons
+    # with the regions, which only have census figures.
     nat_hist = [sum(cen_regions[c]["census"][i] or 0 for c in codes) for i in range(3)] + [total_pop]
     ages: Counter = Counter()
     for code in codes:
         ages.update(stats["regions"][code]["ages"])
     male = sum(stats["regions"][c]["male"] for c in codes)
+    census_nat = {
+        "population": total_pop, "date": CENSUS_DATES[3], "growth": round(total_pop / nat_hist[2] - 1, 4),
+        "growth_years": [2010, 2022], "median_age": median_age(dict(ages)), "male": male, "female": total_pop - male,
+    }
+    est = load_interim("sa_stats_estimates")
+    year = est["last_year"]
+    cur = est["years"][str(year)]
+    series = {d[:4]: v for d, v in zip(CENSUS_DATES, nat_hist)}
+    series.update({y: r["population"] for y, r in est["years"].items() if int(y) > 2022})
     write_web("nation.json", {
-        "vintage": "GASTAT census 2022-05-10 (regions: COD-PS; cities and governorates: citypopulation.de compilation)",
-        "year": 2022, "population_date": "2022-05-10", "years": {"population": 2022, "population_2010": 2010},
+        "vintage": f"GASTAT population estimate for mid-{year} (the kingdom); census 2022-05-10 for the regions "
+        "(COD-PS), governorates and cities (citypopulation.de compilation)",
+        "year": year, "population_date": f"{year}-{est['reference_day']}",
+        "years": {"population": year, "census": 2022, "population_2010": 2010},
         "nation": {
-            "population": total_pop, "growth": round(total_pop / nat_hist[2] - 1, 4), "growth_years": [2010, 2022],
-            "pop_series": {d[:4]: v for d, v in zip(CENSUS_DATES, nat_hist)}, "median_age": median_age(dict(ages)),
-            "male": male, "female": total_pop - male,
+            "population": cur["population"], "growth": round(cur["population"] / total_pop - 1, 4),
+            "growth_years": [2022, year], "pop_series": series, "median_age": median_age(cur["ages"]),
+            "male": cur["male"], "female": cur["female"], "census": census_nat,
         },
         "yields": [], "industries": {},
     })
@@ -240,8 +268,8 @@ def build() -> None:
         "vintage": "GASTAT census 2022-05-10 by governorate (citypopulation.de compilation); outlines geoBoundaries 2021",
         "fields": [
             {"key": "population", "label": "Population", "format": "int", "unit": "people", "higher_is": "neutral",
-             "source": "sa_census_places", "description": "Residents on census day 2022-05-10: the sum of the census "
-             "governorates whose seat lies inside the drawn outline.", "level": "gmina", "group": "people"},
+             "source": "sa_census_places", "description": "Residents on census day 2022-05-10.", "level": "gmina",
+             "group": "people"},
             {"key": "density", "label": "Density", "format": "float", "unit": "people / km2", "higher_is": "neutral",
              "source": "sa_census_places", "description": "Residents per km2 of the drawn outline.", "level": "gmina",
              "group": "people"},
@@ -249,7 +277,8 @@ def build() -> None:
         "columns": ["geoid", "name", "state", "population", "area_km2", "density", "cell"],
         "rows": rows,
     })
-    print(f"    {len(out_cities)} cities, {len(states)} regions, {len(rows)} governorates; national population {total_pop:,}")
+    print(f"    {len(out_cities)} cities, {len(states)} regions, {len(rows)} governorates; census {total_pop:,}, "
+          f"estimate {year} {cur['population']:,}")
 
 
 def world_states(reg_in):

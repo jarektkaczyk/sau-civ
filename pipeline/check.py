@@ -174,11 +174,13 @@ def check_states(r: Report, states, ctx, nation):
         r.fail("states.json: order or codes differ from world.json states")
         return
     total = sum(s.get("population") or 0 for s in states)
-    nat = (nation or {}).get("nation", {}).get("population")
+    # The regions carry census figures; when the kingdom shows a later estimate, they add up to its census total.
+    n = (nation or {}).get("nation", {})
+    nat = (n.get("census") or {}).get("population") or n.get("population")
     if nat and abs(total - nat) > CONSERVATION_TOLERANCE * nat:
         r.fail(f"states.json: region populations sum to {total:,}, nation.json says {nat:,}")
     else:
-        r.ok(f"states.json: {len(states)} regions, population {total:,} matches the national figure")
+        r.ok(f"states.json: {len(states)} regions, population {total:,} matches the national census figure")
     miss = [s["name"] for s in states if not s.get("cells")]
     if miss:
         r.fail(f"states.json: regions without hexes: {miss}")

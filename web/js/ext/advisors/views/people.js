@@ -80,7 +80,7 @@ export function mount(ctx) {
   });
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["sa_stats_census", "sa_census_places"], []));
+    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["sa_stats_estimates", "sa_stats_census", "sa_census_places"], []));
     return {};
   }
 
@@ -110,7 +110,10 @@ export function mount(ctx) {
   dBody.appendChild(binInfo);
   let hist = null;
   const cByKey = counties.byKey;
-  const kingdomDensity = counties.rows.reduce((a, r) => a + (r.v.population || 0), 0) / counties.rows.reduce((a, r) => a + (fin(r.v.population) ? r.v.area_km2 || 0 : 0), 0);
+  // The kingdom's census density: the regions add up to the census total and cover the whole map (the governorates
+  // miss Dammam, which has no outline).
+  const regionArea = states.rows.reduce((a, r) => a + (fin(r.v.area_km2) ? r.v.area_km2 : 0), 0);
+  const kingdomDensity = regionArea > 0 ? (n.census?.population ?? states.rows.reduce((a, r) => a + (r.v.population || 0), 0)) / regionArea : null;
   function drawHist() {
     histHost.innerHTML = "";
     const vals = counties.rows.filter((r) => fin(r.v.density)).map((r) => ({ key: r.key, v: r.v.density, w: r.v.population }));
@@ -131,7 +134,7 @@ export function mount(ctx) {
   }
   drawHist();
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["sa_stats_census", "sa_census_places", "sa_ghsl_pop"], []));
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["sa_stats_estimates", "sa_stats_census", "sa_census_places", "sa_ghsl_pop"], []));
 
   return {
     onMapHover(h) {
