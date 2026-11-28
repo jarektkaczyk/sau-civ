@@ -1,5 +1,5 @@
-"""Curated sites with published positions: giga-projects, the two holy mosques, oil and gas facilities, desalination
-and new solar plants (positions from Wikipedia page coordinates), and the UNESCO World Heritage properties of the kingdom."""
+"""Curated sites with published positions: giga-projects, the two holy mosques, oil and gas facilities
+(positions from Wikipedia page coordinates), and the UNESCO World Heritage properties of the kingdom."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ UNESCO_URL = ("https://data.unesco.org/api/explore/v2.1/catalog/datasets/whc001/
               "where=states_names%3D%22Saudi%20Arabia%22&limit=30")
 UNESCO_FILE = "unesco_whc001_saudi_arabia.json"
 
-# (Wikipedia title, id, kind, display name, note). kind: giga, sacred, oil_field, refinery, desalination, solar, industrial
+# (Wikipedia title, id, kind, display name, note). kind: giga, sacred, oil_field, refinery, industrial
 SITES = [
     ("Neom", "giga:neom", "giga", "NEOM", "Planned region and city on the north-west coast"),
     ("The Red Sea Destination", "giga:red-sea", "giga", "The Red Sea", "Tourism development on the Red Sea coast"),
@@ -37,10 +37,6 @@ SITES = [
     ("Jazan Refinery", "oil:jazan", "refinery", "Jazan Refinery", "Refinery and power complex"),
     ("Jubail", "industry:jubail", "industrial", "Jubail", "Industrial city with refining and petrochemicals"),
     ("Yanbu", "industry:yanbu", "industrial", "Yanbu", "Industrial city with refining and petrochemicals"),
-    ("Ras Al-Khair Power and Desalination Plant", "desal:ras-al-khair", "desalination", "Ras Al-Khair",
-     "Power and desalination plant"),
-    ("Shoaiba Power and Desalination Plant", "desal:shoaiba", "desalination", "Shoaiba", "Power and desalination plant"),
-    ("Sudair Solar PV Project", "solar:sudair", "solar", "Sudair solar", "Photovoltaic plant"),
 ]
 
 
@@ -52,10 +48,10 @@ class SaSites(Source):
         homepage="https://en.wikipedia.org/",
         license="Wikipedia coordinates: CC BY-SA 4.0 (facts from the page, no text copied). UNESCO list: published as "
         "open data on data.unesco.org (terms: https://whc.unesco.org/en/syndication/).",
-        description="Giga-projects, the two holy mosques, oil and gas facilities, desalination plants and a solar plant "
+        description="Giga-projects, the two holy mosques, oil and gas facilities "
         "that matter for the map, each at the position its Wikipedia page gives. UNESCO World Heritage properties "
         "of the kingdom with their inscription year. The selection is a short, stated list, not a census.",
-        used_for=["Giga-projects, holy mosques, heritage sites", "Oil and gas facilities", "Desalination and solar plants"],
+        used_for=["Giga-projects, holy mosques, heritage sites", "Oil and gas facilities"],
     )
 
     def _batches(self):

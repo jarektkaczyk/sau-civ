@@ -1,20 +1,20 @@
-// Energy advisor: mapped power plants, oil fields, refineries and desalination plants of the kingdom.
-import { esc, fin } from "../core/util.js";
-import { fmtValue, mw, int, count3 } from "../core/fmt.js";
-import { barList, shareBar, stackedBars, sizeLegend } from "../core/charts.js";
+// Energy advisor: oil fields and refineries (resources.json) and the power plants of the energy module (energy.json).
+import { esc } from "../core/util.js";
+import { fmtValue, mw, int } from "../core/fmt.js";
+import { stackedBars } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, chips } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
 import { glyph } from "../../../ui/icon.js";
 import { t } from "../../../i18n.js";
+import { TECH_LABEL } from "../../energy/strings.js";
+import { COLORS } from "../../energy/index.js";
 
 // Escape a translated template and fill its {placeholders} with HTML.
 const tHtml = (text, vars) => esc(text).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 
 const GROUPS = [
-  { id: "power", label: t("Power plants"), types: ["gas_plant", "oil_plant", "solar"] },
   { id: "oilgas", label: t("Oil and refining"), types: ["oil_field", "refinery"] },
-  { id: "water", label: t("Desalination"), types: ["desalination"] },
 ];
 
 export function mount(ctx) {
@@ -30,43 +30,46 @@ export function mount(ctx) {
   const national = res.summary?.national || {};
   const regions = app.data.states || [];
   const regionIdx = new Map(regions.map((s, i) => [s.abbr, i]));
-  const isMW = (id) => typeById.get(id)?.unit === "MW";
-  const mwTypes = types.filter((ty) => ty.unit === "MW");
   const listed = new Set(GROUPS.flatMap((g) => g.types));
   const groups = GROUPS.map((g) => ({ ...g, types: g.types.filter((id) => typeById.has(id)) })).filter((g) => g.types.length);
   const extra = types.filter((ty) => !listed.has(ty.id)).map((ty) => ty.id);
   if (extra.length) groups.push({ id: "other", label: t("Other"), types: extra });
-  const filter = { types: new Set(types.map((ty) => ty.id)), min: 0, region: null };
+  const filter = { types: new Set(types.map((ty) => ty.id)), region: null };
   ctx.setShowResources(true);
 
-  const mappedMW = mwTypes.reduce((sum, ty) => sum + (national[ty.id]?.value || 0), 0);
-  const mappedPowerSites = mwTypes.reduce((sum, ty) => sum + (national[ty.id]?.count || 0), 0);
   const oilGasIds = groups.find((g) => g.id === "oilgas")?.types || [];
-  const solar = national.solar || {};
-  const desal = national.desalination || {};
+  const powerTiles = document.createElement("div");
+  el.appendChild(powerTiles);
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: t("Mapped power"), value: mw(mappedMW), sub: t.plural(mappedPowerSites, { one: "{n} site", other: "{n} sites" }) },
-    { label: t("Solar"), value: mw(solar.value), sub: t.plural(solar.count || 0, { one: "{n} plant", other: "{n} plants" }) },
     { label: t("Oil and refining"), value: int(oilGasIds.reduce((sum, id) => sum + (national[id]?.count || 0), 0)), sub: t("mapped sites") },
-    { label: t("Desalination"), value: int(desal.count || 0), sub: t("mapped plants") },
   ]));
-
-  const mixBody = section(el, { title: t("Mapped capacity") });
-  const mix = mwTypes.map((ty) => ({
-    key: ty.id, label: t(ty.name), value: national[ty.id]?.value || 0, color: ty.color,
-    text: mw(national[ty.id]?.value), icon: glyph(ty, 14), sub: t.plural(national[ty.id]?.count || 0, { one: "{n} site", other: "{n} sites" }),
-  })).sort((a, b) => b.value - a.value);
-  const selectType = (id) => {
-    filter.types = filter.types.size === 1 && filter.types.has(id) ? new Set(types.map((ty) => ty.id)) : new Set([id]);
-    typeChips.set(filter.types);
-    apply();
-  };
-  const hoverType = (part) => {
-    if (!part) return link.hover(null);
-    link.hover({ resources: new Set(visible().filter((it) => it.type === part.key).map((it) => it.idx)), dimOthers: true });
-  };
-  shareBar(mixBody, { parts: mix, legend: false, onHover: hoverType, onClick: (p) => selectType(p.key) });
-  const mixBars = barList(mixBody, { rows: mix, ariaLabel: t("Mapped capacity by type"), onHover: hoverType, onClick: (p) => selectType(p.key) });
+  const regionBody = section(el, { title: t("Power capacity by region") });
+  let placeBars = null;
+  // The power plants come from energy.json (the energy module): the figures below fill in when it has loaded.
+  app.loadData("energy").then((doc) => {
+    if (!doc) return;
+    const units = doc.units || {};
+    const gw = (key) => Object.values(units).reduce((sum, u) => sum + (u[key] || 0), 0) / 1000;
+    const n = doc.plants.rows.filter((r) => r[6] && r[3]).length;
+    powerTiles.innerHTML = tiles([
+      { label: t("Power capacity"), value: `${fmtValue("float", gw("mw"))} GW`, sub: t.plural(n, { one: "{n} plant", other: "{n} plants" }) },
+      { label: t("Solar and wind"), value: `${fmtValue("float", gw("solar_wind_mw"))} GW`, sub: t("operating") },
+    ]);
+    const techs = doc.techs.filter((tech) => Object.values(units).some((u) => u.by_tech?.[tech]));
+    const rows = regions.map((s, idx) => {
+      const by = units[s.fips]?.by_tech || {};
+      const parts = Object.fromEntries(techs.map((tech) => [tech, by[tech] || 0]));
+      const total = Object.values(parts).reduce((sum, v) => sum + v, 0);
+      return { key: s.abbr, label: s.name, idx, parts, total, text: mw(total) };
+    }).filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
+    placeBars = stackedBars(regionBody, {
+      rows, keys: techs.map((tech) => ({ key: tech, label: TECH_LABEL[tech] || tech, color: COLORS[tech] })), fmt: mw,
+      ariaLabel: t("Power capacity by region"),
+      onHover: (x) => link.hover(x ? { states: new Set([x.row.idx]), dimOthers: true, label: x.row.label } : null),
+      onClick: (x) => setRegion(filter.region === x.row.key ? null : x.row.key, true),
+    });
+    placeBars.setSelected(filter.region);
+  });
 
   const filterBody = section(el, { title: t("Filter the map") });
   const typeChips = chips(filterBody, {
@@ -88,35 +91,23 @@ export function mount(ctx) {
     typeChips.set(filter.types);
     apply();
   });
-  const slider = document.createElement("label");
-  slider.className = "adv-slider";
-  slider.innerHTML = `<span>${esc(t("Minimum power-site capacity"))}</span><input type="range" min="0" max="5000" step="100" value="0" aria-label="${esc(t("Minimum capacity in MW"))}"><b>${esc(t("Any size"))}</b>`;
-  filterBody.appendChild(slider);
-  slider.querySelector("input").addEventListener("input", (event) => {
-    filter.min = +event.target.value;
-    slider.querySelector("b").textContent = filter.min ? `${int(filter.min)} MW` : t("Any size");
-    apply();
-  });
   const activePlace = document.createElement("div");
   activePlace.className = "adv-row adv-filterbar";
   filterBody.appendChild(activePlace);
   activePlace.addEventListener("click", (event) => { if (event.target.closest("[data-clear-place]")) setRegion(null); });
-  const sizeKey = document.createElement("div");
-  filterBody.appendChild(sizeKey);
 
-  const sitesBody = section(el, { title: t("Plants, fields and terminals") });
+  const sitesBody = section(el, { title: t("Oil fields and refineries") });
   const siteTable = createTable(sitesBody, {
-    caption: t("Mapped resource sites"), search: t("Search sites and operators"), rank: true, maxHeight: 320,
+    caption: t("Oil fields and refineries"), search: t("Search sites and operators"), rank: true, maxHeight: 320,
     searchText: (r) => `${r.name} ${r.operator || ""} ${typeName(r.type)}`,
     rows: [],
     columns: [
       { key: "name", label: t("Site"), align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
       { key: "type", label: t("Type"), align: "l", width: "minmax(0,1fr)", value: (r) => typeName(r.type), text: (r) => typeName(r.type) || r.type },
       { key: "place", label: t("Reg."), align: "l", width: "44px", value: (r) => r.state, text: (r) => r.state || "-" },
-      { key: "value", label: t("Size"), value: (r) => (isMW(r.type) && fin(r.value) ? r.value : null), text: sizeText },
       { key: "status", label: t("Status"), align: "l", value: (r) => r.status, text: (r) => statusText(r.status), hideBelow: 420 },
     ],
-    sort: { key: "value", dir: "desc" },
+    sort: { key: "name", dir: "asc" },
     onHover: (r) => link.hover(r ? { resources: new Set([r.idx]), dimOthers: true, label: r.name } : null),
     onClick: (r) => focusPoint(app, r.x, r.y, Math.min(app.cam.maxScale, Math.max(app.cam.scale, (app.cam.fitScale || 1) * 3.2))),
   });
@@ -124,36 +115,13 @@ export function mount(ctx) {
     const name = typeById.get(id)?.name;
     return name ? t(name) : "";
   }
-  function sizeText(r) {
-    if (fin(r.output)) return `${fmtValue("float", r.output)}${r.output_unit ? ` ${t(r.output_unit)}` : ""}`;
-    if (!fin(r.value)) return "-";
-    const unit = typeById.get(r.type)?.unit;
-    if (unit === "MW") return mw(r.value);
-    if (unit === "sites") return t("Mapped site");
-    return `${fmtValue("float", r.value)}${unit ? ` ${t(unit)}` : ""}`;
-  }
-
-  const placeBody = section(el, { title: t("Mapped power by region") });
-  const placeRows = regions.map((s, idx) => {
-    const summary = res.summary?.states?.[s.abbr] || {};
-    const parts = Object.fromEntries(mwTypes.map((ty) => [ty.id, summary[ty.id]?.value || 0]));
-    const total = Object.values(parts).reduce((sum, value) => sum + value, 0);
-    return { key: s.abbr, label: s.name, idx, parts, total, text: mw(total) };
-  }).filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
-  const placeBars = stackedBars(placeBody, {
-    rows: placeRows, keys: mwTypes.map((ty) => ({ key: ty.id, label: t(ty.name), color: ty.color })), fmt: mw,
-    ariaLabel: t("Mapped power capacity by region"),
-    onHover: (x) => link.hover(x ? { states: new Set([x.row.idx]), dimOthers: true, label: x.row.label } : null),
-    onClick: (x) => setRegion(filter.region === x.row.key ? null : x.row.key, true),
-  });
-
   function visible() {
-    return items.filter((it) => filter.types.has(it.type) && (!filter.min || (isMW(it.type) && fin(it.value) && it.value >= filter.min)) && (!filter.region || it.state === filter.region));
+    return items.filter((it) => filter.types.has(it.type) && (!filter.region || it.state === filter.region));
   }
 
   function setRegion(abbr, fly = false) {
     filter.region = abbr;
-    placeBars.setSelected(abbr);
+    placeBars?.setSelected(abbr);
     apply();
     const idx = abbr ? regionIdx.get(abbr) : null;
     if (fly && idx != null) {
@@ -163,19 +131,13 @@ export function mount(ctx) {
   }
 
   function apply() {
-    const mapTypes = filter.min ? new Set([...filter.types].filter(isMW)) : filter.types;
-    const all = mapTypes.size === types.length && !filter.min;
-    ctx.setResourceFilter(all ? null : { types: new Set(mapTypes), minValue: filter.min || undefined });
+    const all = filter.types.size === types.length;
+    ctx.setResourceFilter(all ? null : { types: new Set(filter.types) });
     const shown = visible();
     siteTable.setRows(shown);
     const idx = filter.region ? regionIdx.get(filter.region) : null;
     link.base({ dimOthers: true, states: idx != null ? new Set([idx]) : undefined });
     activePlace.innerHTML = idx != null ? `<span class="adv-fchip">${tHtml(t("Region: {name}"), { name: `<b>${esc(regions[idx]?.name || filter.region)}</b>` })} &middot; ${esc(t.plural(shown.length, { one: "{n} site", other: "{n} sites" }))}<button type="button" data-clear-place aria-label="${esc(t("Clear the region filter"))}">x</button></span>` : "";
-    const values = items.filter((it) => isMW(it.type) && fin(it.value)).map((it) => it.value);
-    const max = Math.max(1, ...values);
-    const radius = (v) => 24 * Math.sqrt(v / max);
-    sizeKey.innerHTML = sizeLegend([250, 1000, 4000].filter((v) => v <= max * 1.2), radius, (v) => `${int(v)} MW`, t("Circle area = capacity"));
-    mixBars.setSelected(filter.types.size === 1 ? [...filter.types][0] : null);
   }
   apply();
 

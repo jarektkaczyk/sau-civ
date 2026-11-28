@@ -107,7 +107,7 @@ export function initPedia(data) {
       const cats = [...new Set(r.types.map((x) => x.category || "other"))];
       return `
       ${h2("resources", "\u26cf\ufe0f", t("Resources"))}
-      <p>${esc(t("Resources mark the kingdom's biggest power plants, oil fields, refineries and desalination plants on the tiles where they are. Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its highest-ranked resource; zoom in to see more."))}
+      <p>${esc(t("Resources mark the kingdom's oil fields and refineries on the tiles where they are. Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its highest-ranked resource; zoom in to see more."))}
       ${th(t("Press {key} to show or hide them."), { key: "<b>R</b>" })}</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
         <tr><th></th><th>${esc(t("Type"))}</th><th>${esc(t("What counts"))}</th><th>${esc(t("Sites"))}</th></tr>

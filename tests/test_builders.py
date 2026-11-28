@@ -20,7 +20,7 @@ class RegistryTest(unittest.TestCase):
     def test_sources_are_documented(self):
         self.assertGreaterEqual(len(SOURCES), 15)
         for s in SOURCES:
-            self.assertTrue(s.id.startswith("sa_"), s.id)
+            self.assertTrue(s.id.startswith(("sa_", "energy_")), s.id)  # energy_*: the energy module (docs/ENERGY_PORT.md)
             for field in ("title", "publisher", "homepage", "license", "description"):
                 self.assertTrue(getattr(s.info, field), f"{s.id}.{field}")
             self.assertTrue(s.info.homepage.startswith("https://"), s.id)

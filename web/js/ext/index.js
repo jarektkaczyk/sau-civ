@@ -5,8 +5,9 @@
 // layers/: static map layers (roads, rail, ports, airports, heritage and project sites) and their toggles.
 // motion/: the shared clock for animated layers (app.motion) and the Animations panel in the lens dock; it installs
 // first so the others can register on it.
+// energy/: the Power plants by year motion layer, its card and the Power plants map toggle (docs/ENERGY_PORT.md).
 // timeline/, timelapse/: lenses that play on the motion clock (built-up land and night lights year by year).
-const MODULES = ["./credit/index.js", "./motion/index.js", "./advisors/index.js", "./layers/index.js", "./timeline/index.js"];
+const MODULES = ["./credit/index.js", "./motion/index.js", "./energy/index.js", "./advisors/index.js", "./layers/index.js", "./timeline/index.js"];
 
 export async function installExtensions(app, list = MODULES) {
   const loads = list.map((spec) => import(spec).then((m) => ({ m }), (err) => ({ err })));

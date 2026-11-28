@@ -73,13 +73,14 @@ def assemble_rings(ways):
 class SaOsmPbf(Source):
     info = SourceInfo(
         id="sa_osm_pbf",
-        title="OpenStreetMap, Saudi Arabia extract (urban rail and port areas)",
+        title="OpenStreetMap, Saudi Arabia extract (urban rail, port areas, power plants)",
         publisher="OpenStreetMap contributors (extract by OpenStreetMap France)",
         homepage="https://download.openstreetmap.fr/extracts/asia/saudi_arabia.osm.pbf",
         license=ODBL,
         description="The Riyadh Metro and other urban rail lines with their stations, and the port and harbour areas "
-        "(King Abdullah Port, Jeddah, Dammam, Jubail, Yanbu and others) as mapped on the extract date.",
-        used_for=["Riyadh Metro", "Port areas"],
+        "(King Abdullah Port, Jeddah, Dammam, Jubail, Yanbu and others) as mapped on the extract date. The same file "
+        "holds the power plants of the kingdom (read by the source Power plants (OpenStreetMap)).",
+        used_for=["Riyadh Metro", "Port areas", "Power plants"],
     )
 
     def fetch(self, force=False):

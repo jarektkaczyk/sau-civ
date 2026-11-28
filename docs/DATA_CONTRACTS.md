@@ -45,7 +45,7 @@ Column-oriented: `vintage`, `fields`, `columns` (`geoid`, `name`, `state`, `popu
 
 `{vintage, groups, lenses}`. Groups: People, Cities, Climate, Land, Reach, Energy. A lens: `id`, `group`, `name`, optional `short_name`, `icon`, `emoji`, `unit`, `format` (`int`, `float`, `pct`, `years`), `scale` (`log` or `linear`), `domain`, `ramp`, `higher_is`, `source`, `description`, optional `note`, `method`, `values` (per hex, null off Saudi land and where there is no coverage), optional `time`.
 
-Lenses (24): density, pop_growth, region_density, region_growth, median_age, male_share, gov_density, built, built_growth, lights, lights_growth, tmean, tmax, tmin, rain, elevation, peak, farmland, greenery, desert, oil_wells, road_distance, rail_distance, city_distance.
+Lenses (26): density, pop_growth, region_density, region_growth, median_age, male_share, gov_density, built, built_growth, lights, lights_growth, tmean, tmax, tmin, rain, elevation, peak, farmland, greenery, desert, oil_wells, energy_capacity, energy_solar_wind, road_distance, rail_distance, city_distance. The two energy lenses come from `energy.json` (builder `energy`): the operating capacity of each region, one value per land hex.
 
 `time` on density, built and lights: `{axis: "year", file: "timeline", first, last, shown}`.
 
@@ -59,8 +59,17 @@ Phase C. `{cells, series: {density, built, lights}}`. A series has `dates`, `lab
 
 ## resources.json and wonders.json
 
-`resources.json`: types `oil_field`, `refinery`, `gas_plant`, `oil_plant`, `solar`, `desalination`; items with `value` (MW where the type has that unit), `cell`, `state`, `ref`. `wonders.json`: UNESCO properties (`kind: "unesco"`), development projects (`rule: "giga_project"`) and the two holy mosques (`rule: "holy_mosque"`), each with a sprite `motif`, `ref` and position.
+`resources.json`: types `oil_field` and `refinery`; items with `cell`, `state`, `ref`. Power plants, and the desalination plants that share their site, are in `energy.json` only. `wonders.json`: UNESCO properties (`kind: "unesco"`), development projects (`rule: "giga_project"`) and the two holy mosques (`rule: "holy_mosque"`), each with a sprite `motif`, `ref` and position.
 
 ## sources.json
 
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`, built from the registry and the download manifests.
+
+## energy.json
+
+Written by the builder `energy` (`pipeline/build/energy.py`); the extension `web/js/ext/energy` reads it. Keys: `version` (1), `iso3` ("SAU"), `techs` (solar, wind, hydro, coal, gas, oil, nuclear, biomass, other), `years` (first plant start year to the newest year of any plant or Ember series), `srcs` (plant sources in priority order), `sources` (ids for the Almanac), `vintage` (`ember`, `plants`), `coverage` ("yearly" for Saudi Arabia: Ember has no monthly data), `rules` (Almanac text), `plants`, `national`, `recent`, `units`.
+
+- `plants`: `columns` (x, y, tech, mw, start, end, operating, src, name, cell, tz) and `rows`, largest first. x and y are map km, `tech` indexes `techs`, `mw` is null when unknown, `start` and `end` are years or null, `operating` is 1 or 0, `src` indexes `srcs`, `cell` is the land hex, `tz` is 1 when a unit of the plant comes from the TransitionZero Solar Asset Mapper (CC BY-NC 4.0).
+- `national`: Ember yearly series `years`, `capacity_gw`, `share_pct`, `gen_twh` per technology (null where Ember has no value). `recent` is null: Ember has no monthly series for Saudi Arabia.
+- `units`: operating capacity per region code (`SA01`...): `mw`, `solar_wind_mw`, `by_tech`.
+- A power and desalination plant is one plant: the capacity is the electrical capacity of the station, the water output is not counted.

@@ -1,4 +1,6 @@
-"""wonders.json (heritage, giga-projects, holy mosques) and resources.json (power plants, oil and gas, desalination).
+"""wonders.json (heritage, giga-projects, holy mosques) and resources.json (oil and gas).
+
+Power plants and the desalination plants that share their site are not here: the energy module (build/energy.py, energy.json) owns them, so none is drawn twice.
 
 The two holy mosques and the UNESCO properties are shown with a quiet marker and plain wording. The lists are short and
 the rule for each is stored in the file.
@@ -11,11 +13,8 @@ from collections import defaultdict
 from ..core.store import load_interim, load_interim_payload, write_web
 from .infrastructure import Locator
 
-REQUIRES = ["_world", "sa_sites", "sa_power"]
+REQUIRES = ["_world", "sa_sites"]
 PRODUCES = ["wonders.json", "resources.json"]
-
-MIN_PLANT_MW = 500.0
-MIN_SOLAR_MW = 5.0
 
 # UNESCO id -> sprite motif (render/art/sites.js WONDER_MOTIFS)
 UNESCO_MOTIF = {"1293": "carved", "1329": "fort", "1361": "adobe", "1472": "carved", "1563": "desert", "1619": "carved",
@@ -29,14 +28,6 @@ RESOURCE_TYPES = [
     {"id": "refinery", "name": "Refining and export", "category": "energy", "icon": "r-oil", "emoji": "R",
      "color": "#6b3a2a", "unit": "sites", "description": "Refineries, export terminals and the industrial cities of Jubail "
      "and Yanbu.", "source": "sa_sites"},
-    {"id": "gas_plant", "name": "Gas-fired power plant", "category": "energy", "icon": "r-gas_plant", "emoji": "G",
-     "color": "#4a7fb0", "unit": "MW", "description": "Plants whose main fuel is gas, 500 MW or more.", "source": "sa_power"},
-    {"id": "oil_plant", "name": "Oil-fired power plant", "category": "energy", "icon": "r-oil", "emoji": "P",
-     "color": "#7a5a3a", "unit": "MW", "description": "Plants whose main fuel is oil, 500 MW or more.", "source": "sa_power"},
-    {"id": "solar", "name": "Solar power plant", "category": "energy", "icon": "r-solar", "emoji": "S", "color": "#e6b422",
-     "unit": "MW", "description": "Solar plants of 5 MW or more in the database.", "source": "sa_power"},
-    {"id": "desalination", "name": "Desalination plant", "category": "energy", "icon": "r-hydro", "emoji": "D",
-     "color": "#3a80b0", "unit": "sites", "description": "Power and desalination plants on the coast.", "source": "sa_sites"},
 ]
 
 
@@ -44,9 +35,7 @@ def build() -> None:
     world = load_interim("_world")
     loc = Locator(world)
     sites_p = load_interim_payload("sa_sites")
-    power_p = load_interim_payload("sa_power")
     sites = sites_p["data"]
-    power = power_p["data"]["plants"]
 
     # --- wonders -----------------------------------------------------------------------------------------------------
     wonders = []
@@ -95,21 +84,8 @@ def build() -> None:
 
     # --- resources ---------------------------------------------------------------------------------------------------
     items = []
-    for p in power:
-        if p["capacity_mw"] < (MIN_SOLAR_MW if p["fuel"] == "Solar" else MIN_PLANT_MW):
-            continue
-        typ = {"Gas": "gas_plant", "Oil": "oil_plant", "Solar": "solar"}.get(p["fuel"])
-        if not typ:
-            continue
-        at = loc.place(p["lon"], p["lat"], rings=3)
-        if at is None:
-            continue
-        items.append({"id": f"plant:{p['id']}", "type": typ, "name": p["name"].replace(" (SEC)", "").title(), "value": round(p["capacity_mw"]),
-                      "status": "operating", "operator": p["owner"], "detail": p["owner"] or "", "year": p["year"],
-                      "status_label": "Operating", "status_note": None,
-                      "ref": "https://datasets.wri.org/dataset/globalpowerplantdatabase", **at})
     for s in sites["sites"]:
-        if s["kind"] not in ("oil_field", "refinery", "industrial", "desalination", "solar"):
+        if s["kind"] not in ("oil_field", "refinery", "industrial"):
             continue
         typ = {"industrial": "refinery"}.get(s["kind"], s["kind"])
         at = loc.place(s["lon"], s["lat"], keep_water=False, rings=4)
@@ -137,15 +113,13 @@ def build() -> None:
                            for ty, b in types.items()} for st, types in by_state.items()}
     write_web("resources.json", {
         "version": 1,
-        "vintage": {"plants": power_p.get("vintage"), "oil_gas": sites_p.get("vintage")},
-        "sources": ["sa_power", "sa_sites"],
+        "vintage": {"oil_gas": sites_p.get("vintage")},
+        "sources": ["sa_sites"],
         "types": RESOURCE_TYPES,
         "items": items,
         "summary": {"note": "Totals cover the mapped sites only.", "national": national, "states": states_summary},
         "rules": {
-            "plants": f"Rule: power plants of 500 MW or more in the Global Power Plant Database v1.3 (2021). The database "
-            "predates the solar and wind plants built since 2022.",
-            "oil_gas": "Rule: a short list of the best-known oil fields, refineries and desalination plants whose "
+            "oil_gas": "Rule: a short list of the best-known oil fields and refineries whose "
             "Wikipedia page gives a position. It is not a census of Saudi facilities.",
         },
     })

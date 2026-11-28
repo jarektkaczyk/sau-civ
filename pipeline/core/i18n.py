@@ -345,6 +345,7 @@ DATA_TEXT: dict[str, list[str]] = {
     "districts.json": ["rule.text", "rule.scope_note", "badges[].label", "badges[].rule", "catalog[].name",
                        "catalog[].description", "catalog[].caveat", "catalog[].sub.*", "catalog[].badge.label",
                        "catalog[].badge.labels.*", "industries.*.title", "cities.*.badge.tpl"],
+    "energy.json": ["rules[]"],
     "disasters.json": ["*.rule", "*.name", "*.label", "*.note"],
     "trade.json": ["rule", "rules[]", "attribution.processed", "attribution.disclaimer", "path_note", "modes[].name", "road_freight.fields[].label", "units.*"],
     "metros.json": ["rule"],
